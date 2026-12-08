@@ -57,6 +57,7 @@ describe('OAuth2 transport (integration, requires docker + sapl-node + mock-oaut
       const token = await fetchAccessToken(oauth.tokenEndpoint);
       const client = new HttpPdpClient({
         baseUrl: node.httpUrl,
+        allowInsecureConnections: true,
         token,
       });
       try {
@@ -74,6 +75,7 @@ describe('OAuth2 transport (integration, requires docker + sapl-node + mock-oaut
       const client = new RsocketPdpClient({
         host: node.rsocketHost,
         port: node.rsocketPort,
+        allowInsecureConnections: true,
         apiKey: token,
       });
       try {

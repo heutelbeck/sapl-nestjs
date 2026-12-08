@@ -15,10 +15,13 @@ const RSOCKET_PORT = 7000;
 const READY_LOG_PATTERN = /SAPL Node ready/;
 const STARTUP_TIMEOUT_MS = 120_000;
 
+const KEYRING_DIR = '/pdp/keys';
+const KEYRING_KEY_NAME = 'recipient.jwk';
+
 const TLS_BUNDLE_NAME = 'saplbundle';
 const TLS_FIXTURE_DIR = resolve(__dirname, 'fixtures', 'tls');
 
-const DEFAULT_IMAGE = 'ghcr.io/heutelbeck/sapl-node:4.1.2';
+const DEFAULT_IMAGE = 'ghcr.io/heutelbeck/sapl-node:5.0.0-SNAPSHOT';
 const READY_PROBE_TIMEOUT_MS = 30_000;
 const READY_PROBE_BODY = '{"subject":"_","action":"_","resource":"_"}';
 
@@ -80,7 +83,7 @@ const DEFAULT_PDP_CONFIG = {
 export interface SaplNodeContainerOptions {
   /**
    * Override the image tag. Defaults to the env var SAPL_NODE_IMAGE or
-   * `ghcr.io/heutelbeck/sapl-node:4.1.2`. Use the env var when
+   * `ghcr.io/heutelbeck/sapl-node:5.0.0-SNAPSHOT`. Use the env var when
    * targeting a different published image.
    */
   readonly image?: string;
@@ -92,6 +95,17 @@ export interface SaplNodeContainerOptions {
   readonly allowApiKeyAuth?: boolean;
   /** Allow OAuth2 JWT auth. Requires `oauth2IssuerUri`. */
   readonly allowOauth2Auth?: boolean;
+  /**
+   * Accept the secrets of a subscription in clear text. By default the node
+   * accepts them only sealed for one of its keys and refuses others.
+   */
+  readonly allowUnsealedSubscriptionSecrets?: boolean;
+  /**
+   * A JWK file with an X25519 private key for the keyring of the node. The
+   * node unseals the secrets of subscriptions that are sealed to its public
+   * key.
+   */
+  readonly secretsPrivateKeyPath?: string;
   /** Issuer URI the SAPL Node uses to fetch JWKS and validate JWTs. */
   readonly oauth2IssuerUri?: string;
   /** Shared docker network (so the SAPL Node can resolve the issuer hostname). */
@@ -168,6 +182,9 @@ export async function startSaplNode(options: SaplNodeContainerOptions = {}): Pro
     chmodSync(join(dataDir, 'server.key'), 0o644);
   }
 
+  const mounts = [{ source: dataDir, target: '/pdp/data', mode: 'ro' as const }];
+  const temporaryDirs = [dataDir];
+
   const env: Record<string, string> = {};
   env['IO_SAPL_PDP_EMBEDDED_PDPCONFIGTYPE'] = 'DIRECTORY';
   env['IO_SAPL_PDP_EMBEDDED_CONFIGPATH'] = '/pdp/data';
@@ -176,6 +193,18 @@ export async function startSaplNode(options: SaplNodeContainerOptions = {}): Pro
   env['IO_SAPL_NODE_ALLOWBASICAUTH'] = String(options.allowBasicAuth ?? false);
   env['IO_SAPL_NODE_ALLOWAPIKEYAUTH'] = String(options.allowApiKeyAuth ?? false);
   env['IO_SAPL_NODE_ALLOWOAUTH2AUTH'] = String(options.allowOauth2Auth ?? false);
+  if (options.allowUnsealedSubscriptionSecrets) {
+    env['IO_SAPL_NODE_ALLOWUNSEALEDSUBSCRIPTIONSECRETS'] = 'true';
+  }
+  if (options.secretsPrivateKeyPath) {
+    const keysDir = mkdtempSync(join(tmpdir(), 'sapl-it-keys-'));
+    chmodSync(keysDir, 0o755);
+    copyFileSync(options.secretsPrivateKeyPath, join(keysDir, KEYRING_KEY_NAME));
+    chmodSync(join(keysDir, KEYRING_KEY_NAME), 0o644);
+    mounts.push({ source: keysDir, target: KEYRING_DIR, mode: 'ro' });
+    temporaryDirs.push(keysDir);
+    env['IO_SAPL_PDP_EMBEDDED_SECRETS_PRIVATEKEYPATHS_0'] = `${KEYRING_DIR}/${KEYRING_KEY_NAME}`;
+  }
   if (options.oauth2IssuerUri) {
     env['SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI'] = options.oauth2IssuerUri;
   }
@@ -187,7 +216,7 @@ export async function startSaplNode(options: SaplNodeContainerOptions = {}): Pro
     env['SERVER_SSL_BUNDLE'] = TLS_BUNDLE_NAME;
     env['SERVER_SSL_ENABLED'] = 'true';
     env['SERVER_PORT'] = String(HTTPS_PORT);
-    env['SAPL_PDP_RSOCKET_SSL_BUNDLE'] = TLS_BUNDLE_NAME;
+    env['IO_SAPL_NODE_RSOCKET_SSL_BUNDLE'] = TLS_BUNDLE_NAME;
   }
   for (const [index, user] of (options.users ?? []).entries()) {
     const prefix = `IO_SAPL_NODE_USERS_${index}_`;
@@ -204,7 +233,7 @@ export async function startSaplNode(options: SaplNodeContainerOptions = {}): Pro
   const exposedHttpPort = tlsEnabled ? HTTPS_PORT : HTTP_PORT;
   let builder = new GenericContainer(image)
     .withExposedPorts(exposedHttpPort, RSOCKET_PORT)
-    .withBindMounts([{ source: dataDir, target: '/pdp/data', mode: 'ro' }])
+    .withBindMounts(mounts)
     .withEnvironment(env)
     .withWaitStrategy(Wait.forLogMessage(READY_LOG_PATTERN))
     .withStartupTimeout(STARTUP_TIMEOUT_MS);
@@ -229,7 +258,9 @@ export async function startSaplNode(options: SaplNodeContainerOptions = {}): Pro
     caPemPath: tlsEnabled ? join(TLS_FIXTURE_DIR, 'ca.pem') : null,
     async stop() {
       await container.stop();
-      rmSync(dataDir, { recursive: true, force: true });
+      for (const dir of temporaryDirs) {
+        rmSync(dir, { recursive: true, force: true });
+      }
     },
   };
 }

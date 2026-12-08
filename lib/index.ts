@@ -20,8 +20,13 @@ export { PdpService } from './pdp.service';
 // Transports
 export type { PdpClient } from './transport/PdpClient';
 export { HttpPdpClient, type HttpPdpClientOptions } from './transport/HttpPdpClient';
-export { RsocketPdpClient, type RsocketPdpClientOptions } from './transport/RsocketPdpClient';
+export {
+  RsocketPdpClient,
+  type RsocketPdpClientOptions,
+  type RsocketPayloadFormat,
+} from './transport/RsocketPdpClient';
 export type { TlsConfig } from './transport/TlsConfig';
+export type { SealingKey } from './transport/sealing/SubscriptionSealing';
 export { OAuth2TokenProvider, type OAuth2TokenProviderOptions } from './transport/auth/OAuth2TokenProvider';
 
 // Decorators

@@ -1,5 +1,9 @@
+import { Logger } from '@nestjs/common';
+import { format } from 'node:util';
 import { PdpService } from '../lib/pdp.service';
 import { OAuth2TokenProvider } from '../lib/transport/auth/OAuth2TokenProvider';
+import { ERROR_HTTP_WITHOUT_TLS } from '../lib/transport/HttpPdpClient';
+import { ERROR_RSOCKET_FORMAT_UNKNOWN, ERROR_RSOCKET_WITHOUT_TLS } from '../lib/transport/RsocketPdpClient';
 
 const OAUTH2_OPTIONS = {
   issuerUrl: 'https://issuer.example/realms/sapl',
@@ -103,20 +107,19 @@ describe('PdpService', () => {
   });
 
   describe('constructor', () => {
-    test('whenBaseUrlIsHttpAndNonLoopbackThenThrows', () => {
-      expect(() => createService({ baseUrl: 'http://example.com:8443' })).toThrow(
-        'plain HTTP and targets a non-loopback host',
+    test.each(['http://example.com:8443', 'http://localhost:8443', 'http://127.0.0.1:8443'])(
+      'whenBaseUrlIsHttpThenThrows (%s)',
+      (baseUrl) => {
+        expect(() => createService({ baseUrl })).toThrow(format(ERROR_HTTP_WITHOUT_TLS, baseUrl));
+      },
+    );
+
+    test('whenBaseUrlIsHttpAndCredentialsConfiguredThenThrows', () => {
+      const baseUrl = 'http://localhost:8443';
+
+      expect(() => createService({ baseUrl, token: 'my-token' })).toThrow(
+        format(ERROR_HTTP_WITHOUT_TLS, baseUrl),
       );
-    });
-
-    test('whenBaseUrlIsHttpAndLoopbackThenCreatesServiceWithWarning', () => {
-      const service = createService({ baseUrl: 'http://localhost:8443' });
-      expect(service).toBeInstanceOf(PdpService);
-    });
-
-    test('whenBaseUrlIsHttpAndLoopbackIpv4ThenCreatesService', () => {
-      const service = createService({ baseUrl: 'http://127.0.0.1:8443' });
-      expect(service).toBeInstanceOf(PdpService);
     });
 
     test('whenBaseUrlIsHttpsThenCreatesServiceNormally', () => {
@@ -140,14 +143,20 @@ describe('PdpService', () => {
       );
     });
 
-    test('whenRsocketTransportNonLoopbackWithoutTlsThenThrows', () => {
+    test.each(['pdp.example.com', 'localhost'])('whenRsocketTransportWithoutTlsThenThrows (%s)', (host) => {
       expect(() =>
         createService({
           transport: 'rsocket',
-          baseUrl: 'https://pdp.example.com:8443',
-          rsocketHost: 'pdp.example.com',
+          baseUrl: `https://${host}:8443`,
+          rsocketHost: host,
         }),
-      ).toThrow('refuses to connect plaintext');
+      ).toThrow(format(ERROR_RSOCKET_WITHOUT_TLS, host, 7000));
+    });
+
+    test('whenRsocketTransportWithoutTlsAndCredentialsConfiguredThenThrows', () => {
+      expect(() => createService({ transport: 'rsocket', token: 'my-token' })).toThrow(
+        format(ERROR_RSOCKET_WITHOUT_TLS, 'localhost', 7000),
+      );
     });
 
     test('whenRsocketTransportNonLoopbackWithTlsThenCreatesService', () => {
@@ -164,9 +173,21 @@ describe('PdpService', () => {
       const service = createService({
         transport: 'rsocket',
         baseUrl: 'https://localhost:8443',
+        tls: {},
         oauth2: OAUTH2_OPTIONS,
       });
       expect(service).toBeInstanceOf(PdpService);
+    });
+
+    test.each(['auto', 'binary', 'protobuf'])('whenRsocketFormatIs%sThenCreatesService', (rsocketFormat) => {
+      const service = createService({ transport: 'rsocket', tls: {}, rsocketFormat });
+      expect(service).toBeInstanceOf(PdpService);
+    });
+
+    test('whenRsocketFormatIsUnknownThenThrows', () => {
+      expect(() => createService({ transport: 'rsocket', tls: {}, rsocketFormat: 'json' })).toThrow(
+        format(ERROR_RSOCKET_FORMAT_UNKNOWN, 'json'),
+      );
     });
   });
 
@@ -332,7 +353,8 @@ describe('PdpService', () => {
         json: () => Promise.resolve({ decision: 'PERMIT' }),
       });
 
-      const service = createService();
+      const warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const service = createService({ allowUnsealedSubscriptionSecrets: true });
       const logSpy = jest.spyOn((service as any).client.logger, 'debug');
 
       await service.decideOnce({
@@ -342,9 +364,10 @@ describe('PdpService', () => {
         secrets: { apiKey: 'super-secret-key-12345' },
       } as any);
 
-      const allLogs = logSpy.mock.calls.map((c) => c[0]).join(' ');
+      const allLogs = [...logSpy.mock.calls, ...warnSpy.mock.calls].map((c) => c[0]).join(' ');
       expect(allLogs).not.toContain('super-secret-key-12345');
       logSpy.mockRestore();
+      warnSpy.mockRestore();
     });
 
     test('whenAuthConfiguredThenCredentialsNotInLogs', async () => {

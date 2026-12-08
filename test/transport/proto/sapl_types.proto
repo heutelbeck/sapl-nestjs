@@ -63,8 +63,8 @@ message ObjectValue {
 
 // Represents an error state (errors are values, not exceptions in SAPL)
 message ErrorValue {
+  reserved 2;  // was `repeated string arguments`
   string message = 1;
-  repeated string arguments = 2;
 }
 
 // Mirrors io.sapl.api.pdp.Decision

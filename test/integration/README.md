@@ -8,13 +8,10 @@ and many seconds per spec.
 ## Prerequisites
 
 1. Docker daemon running.
-2. The SAPL Node image accessible to the local docker engine:
-
-   ```
-   docker pull ghcr.io/heutelbeck/sapl-node:4.1.2
-   ```
-
-   The IT picks `ghcr.io/heutelbeck/sapl-node:4.1.2` up by default.
+2. The SAPL Node image accessible to the local docker engine. The IT
+   picks `ghcr.io/heutelbeck/sapl-node:5.0.0-SNAPSHOT` up by default.
+   Until SAPL 5.0.0 is released that image is built locally from the
+   `sapl-policy-engine` repository and is not in the registry.
    Override with `SAPL_NODE_IMAGE=...` to test against another tag.
 
 ## Running
@@ -34,6 +31,24 @@ The error message names the missing image tag.
   client omits credentials a Basic-auth-only Node requires.
 - `RsocketPdpClient.it.spec.ts` — the same round-trip surface against
   the RSocket transport. Lands alongside the RSocket client.
+- `WireFormats.it.spec.ts`: the RSocket transport in the SAPL binary
+  format and in protobuf on every route, with values of every kind
+  compared to the HTTP transport, and the refusal of subscription
+  secrets in clear text.
+- `SubscriptionSealing.it.spec.ts`: a node that holds the private test
+  key of `test/fixtures/sealing/` in its keyring and does not accept
+  secrets in clear text. On every route of both transports it decides
+  subscriptions whose secrets the client sealed and refuses the same
+  secrets in clear text, partly sealed and sealed to another key. An
+  HTTP attribute of the node sends a sealed API key on to a WireMock
+  container (`wiremock/wiremock:3.12.0`), which shows that the node read
+  the value the client sealed. A secret that looks sealed reaches the
+  attribute as the text it is.
+
+The nodes of these tests listen without TLS, except in `Tls.it.spec.ts`
+and `SaplModule.it.spec.ts`. Every client of such a node sets
+`allowInsecureConnections: true`. Clients that send secrets in clear
+text on purpose set `allowUnsealedSubscriptionSecrets: true`.
 
 ## CI integration
 

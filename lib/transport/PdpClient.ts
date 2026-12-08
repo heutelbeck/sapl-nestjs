@@ -14,9 +14,15 @@ import type {
  * caring about wire protocol or codec choice.
  *
  * Implementations are expected to be fail-closed: when the PDP is
- * unreachable, the codec rejects a payload, or auth setup fails, the
- * stream surfaces `INDETERMINATE` (for streaming) or returns a fresh
- * `INDETERMINATE` (for one-shot) rather than crashing the consumer.
+ * unreachable or refuses a request, the codec rejects a payload from the
+ * PDP, or auth setup fails, the stream surfaces `INDETERMINATE` (for
+ * streaming) or returns a fresh `INDETERMINATE` (for one-shot) rather
+ * than crashing the consumer.
+ *
+ * A subscription the client refuses itself, such as one whose secrets
+ * cannot be sealed or that the codec cannot encode, fails the call and
+ * is not sent. The streaming methods throw from the call, before an
+ * Observable exists, and the one-shot methods reject.
  */
 export interface PdpClient {
   /**

@@ -24,6 +24,10 @@ class FakeRSocket {
     return { cancel: () => undefined };
   }
 
+  onClose(): void {
+    /* the fake connection never ends */
+  }
+
   close(): void {
     /* no-op for the fake */
   }
@@ -67,6 +71,7 @@ describe('RsocketPdpClient streaming resilience contract', () => {
     return new RsocketPdpClient({
       host: 'localhost',
       port: 7000,
+      tls: {},
       streamingRetryBaseDelayMs: 50,
       streamingRetryMaxDelayMs: 50,
     });

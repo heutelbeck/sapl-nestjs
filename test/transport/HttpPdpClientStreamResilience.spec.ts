@@ -57,8 +57,8 @@ describe('HttpPdpClient streaming resilience contract', () => {
   });
 
   function newClient(): HttpPdpClient {
-    // HTTPS avoids the loopback plaintext warning so logger spies only capture
-    // reconnect-related output. The fetch global is stubbed, so no TLS is used.
+    // HTTPS keeps the client from being refused for a connection without TLS,
+    // so logger spies only capture reconnect-related output. The fetch global is stubbed, so no TLS is used.
     return new HttpPdpClient({
       baseUrl: 'https://localhost:8443',
       streamingRetryBaseDelay: 5,

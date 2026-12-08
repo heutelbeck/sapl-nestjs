@@ -18,7 +18,7 @@ describe('SaplProtoCodec secrets on the wire', () => {
   let codec: SaplProtoCodec;
 
   beforeAll(() => {
-    const loaded = loadSync(resolve(__dirname, '../../lib/transport/codec/sapl_types.proto'));
+    const loaded = loadSync(resolve(__dirname, 'proto/sapl_types.proto'));
     subscriptionType = loaded.lookupType('io.sapl.api.proto.AuthorizationSubscription');
     multiSubscriptionType = loaded.lookupType('io.sapl.api.proto.MultiAuthorizationSubscription');
   });
@@ -79,6 +79,78 @@ describe('SaplProtoCodec secrets on the wire', () => {
     expect(secretsById).toEqual({
       first: { fields: { apiKey: { textValue: 's3cr3t' } } },
       second: undefined,
+    });
+  });
+});
+
+/**
+ * The codec reads and writes the wire form without the schema. These tests
+ * hold it against a reader and a writer that are generated from the schema,
+ * which a round trip through the codec alone cannot replace.
+ */
+describe('SaplProtoCodec and the schema', () => {
+  let subscriptionType: Type;
+  let decisionType: Type;
+  let multiDecisionType: Type;
+  const codec = new SaplProtoCodec();
+
+  beforeAll(() => {
+    const loaded = loadSync(resolve(__dirname, 'proto/sapl_types.proto'));
+    subscriptionType = loaded.lookupType('io.sapl.api.proto.AuthorizationSubscription');
+    decisionType = loaded.lookupType('io.sapl.api.proto.AuthorizationDecision');
+    multiDecisionType = loaded.lookupType('io.sapl.api.proto.MultiAuthorizationDecision');
+  });
+
+  it.each([
+    ['a text', 'anonymous', { textValue: 'anonymous' }],
+    ['a number', 42, { numberValue: '42' }],
+    ['a fraction', 2.5, { numberValue: '2.5' }],
+    ['true', true, { boolValue: true }],
+    ['null', null, { nullValue: {} }],
+    ['an error', new Error('Boom.'), { errorValue: { message: 'Boom.' } }],
+    [
+      'an object',
+      { name: 'alice', age: 30 },
+      { objectValue: { fields: { name: { textValue: 'alice' }, age: { numberValue: '30' } } } },
+    ],
+    [
+      'an array',
+      ['read', undefined],
+      { arrayValue: { elements: [{ textValue: 'read' }, { undefinedValue: true }] } },
+    ],
+  ])('the schema reads %s as the codec wrote it', (_label, value, message) => {
+    const bytes = codec.encodeSubscription({ subject: value });
+
+    expect(subscriptionType.decode(bytes).toJSON()).toEqual({ subject: message });
+  });
+
+  it('the codec reads a decision as the schema wrote it', () => {
+    const bytes = decisionType
+      .encode(
+        decisionType.create({
+          decision: 2,
+          obligations: { elements: [{ objectValue: { fields: { type: { textValue: 'log' } } } }] },
+          advice: { elements: [{ numberValue: '2.5' }, { boolValue: false }] },
+          resource: { arrayValue: { elements: [{ nullValue: {} }, { errorValue: { message: 'Boom.' } }] } },
+        }),
+      )
+      .finish();
+
+    expect(codec.decodeDecision(Buffer.from(bytes))).toStrictEqual({
+      decision: 'DENY',
+      obligations: [{ type: 'log' }],
+      advice: [2.5, false],
+      resource: [null, new Error('Boom.')],
+    });
+  });
+
+  it('the codec reads a multi-decision as the schema wrote it', () => {
+    const bytes = multiDecisionType
+      .encode(multiDecisionType.create({ decisions: { a: { decision: 1 }, b: { decision: 4 } } }))
+      .finish();
+
+    expect(codec.decodeMultiDecision(Buffer.from(bytes))).toStrictEqual({
+      decisions: { a: { decision: 'PERMIT' }, b: { decision: 'SUSPEND' } },
     });
   });
 });

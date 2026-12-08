@@ -11,7 +11,7 @@ import {
   throwError,
   timer,
 } from 'rxjs';
-import { isDeepStrictEqual } from 'node:util';
+import { format, isDeepStrictEqual } from 'node:util';
 import { Agent, fetch as undiciFetch, type Dispatcher } from 'undici';
 import {
   DECISION_SET,
@@ -23,6 +23,7 @@ import {
   type MultiAuthorizationSubscription,
 } from '../types';
 import type { PdpClient } from './PdpClient';
+import { SubscriptionSealing, type SealingKey } from './sealing/SubscriptionSealing';
 import type { TlsConfig } from './TlsConfig';
 import { PDP_API_PREFIX, PDP_ROUTE } from '../sapl.constants';
 
@@ -56,13 +57,10 @@ const truncateForLog = (body: string): string =>
 const MAX_BUFFER_SIZE = 65_536;
 const MAX_CONSTRAINT_COUNT = 100;
 
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '::1']);
-const isLoopback = (host: string): boolean => LOOPBACK_HOSTS.has(host.toLowerCase());
-
 const ERROR_BUFFER_OVERFLOW = 'PDP streaming buffer overflow';
 const ERROR_HTTP_BASE_REQUIRED = 'HttpPdpClient requires a baseUrl.';
-const ERROR_HTTP_NON_LOOPBACK =
-  'PDP base URL uses plain HTTP and targets a non-loopback host. Plaintext authorization decisions to a remote host are refused. Use HTTPS (https://...) or run the PDP on localhost.';
+export const ERROR_HTTP_WITHOUT_TLS =
+  'The PDP base URL %s uses plain HTTP, which protects neither subscriptions nor decisions. Use HTTPS, or set allowInsecureConnections to accept the risk.';
 const ERROR_MIXED_AUTH =
   'PDP authentication conflict: both token and username/secret are configured. Use either Bearer token (token) or Basic Auth (username + secret), not both.';
 const ERROR_PARTIAL_BASIC_AUTH = 'PDP Basic Auth requires both username and secret to be configured.';
@@ -70,8 +68,8 @@ const ERROR_STREAM_ENDED = 'PDP decision stream ended unexpectedly';
 const ERROR_STREAM_INACTIVITY = 'PDP decision stream went silent past the inactivity timeout';
 const ERROR_STREAM_NO_BODY = 'PDP streaming response has no body';
 
-const WARN_LOOPBACK_PLAINTEXT_HTTP =
-  'PDP connection uses unencrypted HTTP on loopback. Acceptable for local dev; production must use HTTPS.';
+export const WARN_HTTP_WITHOUT_TLS =
+  'The connection to the PDP at %s uses plain HTTP, as allowInsecureConnections permits. Everyone on the network path can read and change subscriptions and decisions. Use HTTPS in production.';
 
 /**
  * Per-instance fetch resolver. When a TLS dispatcher is configured the
@@ -293,9 +291,30 @@ export interface HttpPdpClientOptions {
   readonly streamingRetryMaxDelay?: number;
   /**
    * Optional TLS configuration applied when `baseUrl` is HTTPS.
-   * Without this the client uses Node's default trust store.
+   * Without this the client uses Node's default trust store. A `baseUrl`
+   * with plain HTTP is refused unless `allowInsecureConnections` is set.
    */
   readonly tls?: TlsConfig;
+  /**
+   * The public X25519 key of the PDP as a JWK with a key id. When set, the
+   * secrets of each subscription are sealed to this key before they are sent,
+   * so only the PDP can read them. Every value is taken as clear text and
+   * sealed. Without the key a subscription that holds secrets fails the call
+   * and is not sent.
+   */
+  readonly secretsSealingKey?: SealingKey;
+  /**
+   * Lets secrets leave as given if there is no `secretsSealingKey`. Named
+   * after the setting `allow-unsealed-subscription-secrets` a node needs to
+   * accept them. The client warns once when it is built. Off by default.
+   */
+  readonly allowUnsealedSubscriptionSecrets?: boolean;
+  /**
+   * Lets the client be built for a connection without TLS, on which everyone
+   * on the network path can read and change subscriptions and decisions. The
+   * client warns once when it is built. Off by default.
+   */
+  readonly allowInsecureConnections?: boolean;
 }
 
 export class HttpPdpClient implements PdpClient {
@@ -307,6 +326,7 @@ export class HttpPdpClient implements PdpClient {
   private readonly resolveAuthorization: () => Promise<string | null>;
   private readonly tokenProvider: BearerTokenProvider | undefined;
   private readonly dispatcher: Dispatcher | undefined;
+  private readonly sealing: SubscriptionSealing;
   private readonly decideOnceUrl: string;
   private readonly decideUrl: string;
   private readonly multiDecideUrl: string;
@@ -327,6 +347,10 @@ export class HttpPdpClient implements PdpClient {
     if (hasBasicAuth && (!options.username || !options.secret)) {
       throw new Error(ERROR_PARTIAL_BASIC_AUTH);
     }
+    this.sealing = SubscriptionSealing.to(
+      options.secretsSealingKey,
+      options.allowUnsealedSubscriptionSecrets,
+    );
     this.tokenProvider = options.tokenProvider;
     if (hasTokenProvider) {
       this.resolveAuthorization = async () => `Bearer ${await options.tokenProvider!.getAccessToken()}`;
@@ -341,11 +365,16 @@ export class HttpPdpClient implements PdpClient {
       this.resolveAuthorization = () => Promise.resolve(null);
     }
     const parsedUrl = new URL(options.baseUrl);
-    if (parsedUrl.protocol === 'http:') {
-      if (!isLoopback(parsedUrl.hostname)) {
-        throw new Error(`${ERROR_HTTP_NON_LOOPBACK} URL: ${options.baseUrl}`);
+    const protectedByTls = parsedUrl.protocol !== 'http:';
+    if (!protectedByTls) {
+      if (!options.allowInsecureConnections) {
+        throw new Error(format(ERROR_HTTP_WITHOUT_TLS, parsedUrl.origin));
       }
-      this.logger.warn(WARN_LOOPBACK_PLAINTEXT_HTTP);
+      this.logger.warn(format(WARN_HTTP_WITHOUT_TLS, parsedUrl.origin));
+    }
+    const unsealedSecretsWarning = this.sealing.unsealedSecretsWarning(protectedByTls);
+    if (unsealedSecretsWarning !== undefined) {
+      this.logger.warn(unsealedSecretsWarning);
     }
     this.dispatcher = options.tls ? buildTlsDispatcher(options.tls) : undefined;
     this.decideOnceUrl = new URL(PDP_API_PREFIX + PDP_ROUTE.DECIDE_ONCE, options.baseUrl).toString();
@@ -364,9 +393,10 @@ export class HttpPdpClient implements PdpClient {
   }
 
   async decideOnce(subscription: AuthorizationSubscription): Promise<AuthorizationDecision> {
+    const sealed = this.sealing.seal(subscription);
     const safeForLog = summariseSubscription(subscription);
     this.logger.debug(`Requesting decision: ${JSON.stringify(safeForLog)}`);
-    const raw = await this.fetchOnce(this.decideOnceUrl, JSON.stringify(subscription));
+    const raw = await this.fetchOnce(this.decideOnceUrl, JSON.stringify(sealed));
     if (raw === null) return { decision: 'INDETERMINATE' };
     // Log only the verb. Obligations / advice / resource may carry PII.
     const verb = (raw as { decision?: unknown })?.decision;
@@ -375,12 +405,13 @@ export class HttpPdpClient implements PdpClient {
   }
 
   decide(subscription: AuthorizationSubscription): Observable<AuthorizationDecision> {
+    const sealed = this.sealing.seal(subscription);
     const safeForLog = summariseSubscription(subscription);
     this.logger.debug(`Streaming subscription: ${JSON.stringify(safeForLog)}`);
     const indeterminate: AuthorizationDecision = { decision: 'INDETERMINATE' };
     return this.streamSse(
       this.decideUrl,
-      JSON.stringify(subscription),
+      JSON.stringify(sealed),
       (parsed) => validateDecision(parsed, this.logger),
       () => [indeterminate],
     );
@@ -389,14 +420,11 @@ export class HttpPdpClient implements PdpClient {
   async multiDecideAllOnce(
     subscription: MultiAuthorizationSubscription,
   ): Promise<MultiAuthorizationDecision> {
+    const sealed = this.sealing.sealAll(subscription);
     this.logger.debug(
       `Requesting multi-decide-all-once: ${JSON.stringify(summariseMultiSubscription(subscription))}`,
     );
-    const raw = await this.fetchOnce(
-      this.multiDecideAllOnceUrl,
-      JSON.stringify(subscription.subscriptions),
-      true,
-    );
+    const raw = await this.fetchOnce(this.multiDecideAllOnceUrl, JSON.stringify(sealed.subscriptions), true);
     if (raw === null) return { decisions: {} };
     const summary = Object.fromEntries(
       Object.entries(raw as Record<string, unknown>).map(([id, dec]) => [
@@ -444,10 +472,11 @@ export class HttpPdpClient implements PdpClient {
     validate: (parsed: unknown) => T | null,
     seed: () => T[],
   ): Observable<T> {
+    const sealed = this.sealing.sealAll(subscription);
     this.logger.debug(
       `Streaming multi from ${url}: ${JSON.stringify(summariseMultiSubscription(subscription))}`,
     );
-    return this.streamSse(url, JSON.stringify(subscription.subscriptions), validate, seed);
+    return this.streamSse(url, JSON.stringify(sealed.subscriptions), validate, seed);
   }
 
   async close(): Promise<void> {

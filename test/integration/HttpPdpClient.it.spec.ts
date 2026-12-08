@@ -9,7 +9,7 @@ describe('HttpPdpClient (integration, requires docker + local sapl-node image)',
 
     beforeAll(async () => {
       node = await startSaplNode({ allowNoAuth: true });
-      client = new HttpPdpClient({ baseUrl: node.httpUrl });
+      client = new HttpPdpClient({ baseUrl: node.httpUrl, allowInsecureConnections: true });
     }, 180_000);
 
     afterAll(async () => {
@@ -64,6 +64,7 @@ describe('HttpPdpClient (integration, requires docker + local sapl-node image)',
       });
       client = new HttpPdpClient({
         baseUrl: node.httpUrl,
+        allowInsecureConnections: true,
         username: 'tester',
         secret: password,
       });
@@ -83,6 +84,7 @@ describe('HttpPdpClient (integration, requires docker + local sapl-node image)',
     test('whenDecideOnceCalledWithWrongPasswordThenIndeterminateReturned', async () => {
       const wrong = new HttpPdpClient({
         baseUrl: node.httpUrl,
+        allowInsecureConnections: true,
         username: 'tester',
         secret: 'wrong-password',
       });
@@ -114,6 +116,7 @@ describe('HttpPdpClient (integration, requires docker + local sapl-node image)',
       });
       client = new HttpPdpClient({
         baseUrl: node.httpUrl,
+        allowInsecureConnections: true,
         token: wireToken,
       });
     }, 180_000);
@@ -130,7 +133,7 @@ describe('HttpPdpClient (integration, requires docker + local sapl-node image)',
     });
 
     test('whenDecideOnceCalledWithoutCredentialsThenIndeterminateReturnedFailClosed', async () => {
-      const unauthed = new HttpPdpClient({ baseUrl: node.httpUrl });
+      const unauthed = new HttpPdpClient({ baseUrl: node.httpUrl, allowInsecureConnections: true });
       try {
         const decision = await unauthed.decideOnce({ subject: 'alice', action: 'read', resource: 'doc-1' });
         expect(decision.decision).toBe('INDETERMINATE');

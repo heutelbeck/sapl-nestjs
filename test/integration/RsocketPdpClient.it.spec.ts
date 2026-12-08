@@ -9,7 +9,11 @@ describe('RsocketPdpClient (integration, requires docker + local sapl-node image
 
     beforeAll(async () => {
       node = await startSaplNode({ allowNoAuth: true });
-      client = new RsocketPdpClient({ host: node.rsocketHost, port: node.rsocketPort });
+      client = new RsocketPdpClient({
+        host: node.rsocketHost,
+        port: node.rsocketPort,
+        allowInsecureConnections: true,
+      });
     }, 180_000);
 
     afterAll(async () => {
@@ -95,7 +99,11 @@ transform
         policies: CONTENT_POLICIES,
         pdpConfig: CONTENT_PDP_CONFIG,
       });
-      client = new RsocketPdpClient({ host: node.rsocketHost, port: node.rsocketPort });
+      client = new RsocketPdpClient({
+        host: node.rsocketHost,
+        port: node.rsocketPort,
+        allowInsecureConnections: true,
+      });
     }, 180_000);
 
     afterAll(async () => {
@@ -181,6 +189,7 @@ transform
       client = new RsocketPdpClient({
         host: node.rsocketHost,
         port: node.rsocketPort,
+        allowInsecureConnections: true,
         apiKey: wireToken,
       });
     }, 180_000);

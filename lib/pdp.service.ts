@@ -73,6 +73,9 @@ function buildClient(options: SaplModuleOptions): PdpClient {
         streamingRetryBaseDelay: options.streamingRetryBaseDelay,
         streamingRetryMaxDelay: options.streamingRetryMaxDelay,
         tls: options.tls,
+        secretsSealingKey: options.secretsSealingKey,
+        allowUnsealedSubscriptionSecrets: options.allowUnsealedSubscriptionSecrets,
+        allowInsecureConnections: options.allowInsecureConnections,
       });
     case 'rsocket':
       return new RsocketPdpClient({
@@ -86,6 +89,10 @@ function buildClient(options: SaplModuleOptions): PdpClient {
         oauth2Token: oauth2Provider ? () => oauth2Provider.getAccessToken() : undefined,
         timeoutMs: options.timeout,
         tls: options.tls,
+        format: options.rsocketFormat,
+        secretsSealingKey: options.secretsSealingKey,
+        allowUnsealedSubscriptionSecrets: options.allowUnsealedSubscriptionSecrets,
+        allowInsecureConnections: options.allowInsecureConnections,
       });
   }
 }

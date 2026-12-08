@@ -1,6 +1,6 @@
 {
   "name": "@sapl/nestjs",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "SAPL authorization for NestJS - ABAC with constraint handling",
   "author": "Dominic Heutelbeck",
   "keywords": [
@@ -34,13 +34,11 @@
   },
   "files": [
     "dist",
-    "dist/transport/codec/*.proto",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && npm run build:copy-protos",
-    "build:copy-protos": "node -e \"const fs=require('fs');const src='lib/transport/codec';const dst='dist/transport/codec';fs.mkdirSync(dst,{recursive:true});for(const f of fs.readdirSync(src).filter(f=>f.endsWith('.proto'))){fs.copyFileSync(src+'/'+f,dst+'/'+f);}\"",
+    "build": "tsc -p tsconfig.build.json",
     "test": "jest",
     "test:cov": "jest --coverage",
     "test:it": "jest --config jest.it.config.ts",
@@ -94,6 +92,7 @@
     "pg": "^8.21.0",
     "prettier": "^3.8.3",
     "prisma": "^7.8.0",
+    "protobufjs": "^8.4.2",
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.8.0",
     "testcontainers": "^12.0.0",
@@ -121,7 +120,6 @@
     "@rsocket/core": "1.0.0-alpha.3",
     "@rsocket/tcp-client": "1.0.0-alpha.3",
     "openid-client": "^6.8.4",
-    "protobufjs": "^8.4.2",
     "safe-regex2": "^5.0.0",
     "undici": "^8.3.0"
   }

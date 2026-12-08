@@ -37,7 +37,7 @@ jobs:
     # sapl-node image. The image is the published release pulled from ghcr.io;
     # the IT suite resolves the tag via SAPL_NODE_IMAGE.
     env:
-      SAPL_NODE_IMAGE: ghcr.io/heutelbeck/sapl-node:4.1.2
+      SAPL_NODE_IMAGE: ghcr.io/heutelbeck/sapl-node:5.0.0-SNAPSHOT
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 

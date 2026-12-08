@@ -1,5 +1,80 @@
 # Changelog
 
+## 3.0.0
+
+Moves the client to SAPL 5.0.0.
+
+### Breaking changes
+
+- **A client is no longer built for a connection without TLS**, on any
+  host, `localhost` included, and with or without credentials:
+  `http://` on the HTTP transport, no `tls` block on the RSocket
+  transport. Before, a connection without TLS to `localhost` was
+  accepted without an option, so an application that reaches a local
+  PDP over plain HTTP or RSocket now fails at the start. The new option
+  `allowInsecureConnections` accepts the risk and makes the client warn
+  once when it is built.
+- **The option `servername` of `TlsConfig` is gone.** The RSocket
+  transport expects the certificate of the PDP to name the host it
+  connects to, as the HTTP transport does.
+- **Requires a SAPL PDP of version 5.0.0.** The integration tests run
+  against `ghcr.io/heutelbeck/sapl-node:5.0.0-SNAPSHOT`.
+- **The RSocket transport speaks the SAPL binary format.** The data
+  MIME type of the connection names the format:
+  `application/vnd.sapl.binary` for the binary format and
+  `application/binary` for protobuf. A SAPL Node 5.0.0 refuses the MIME
+  type `application/protobuf` that version 2.0.0 of this library sent,
+  so 2.0.0 cannot reach a 5.0.0 node over RSocket.
+- **Protobuf follows `sapl_types.proto` of SAPL 5.0.0.** Numbers travel
+  in plain notation. A payload with an object key twice, a field twice
+  or a value with two fields is refused, and so are numbers beyond
+  1000 digits and arrays and objects nested deeper than 500. A decision
+  the client cannot read is `INDETERMINATE`.
+- `protobufjs` is no longer a dependency and the `.proto` files are no
+  longer part of the package.
+
+### Changed
+
+- **The secrets of a subscription must be sealed for the node.** A SAPL
+  Node 5.0.0 refuses secrets in clear text unless
+  `io.sapl.node.allow-unsealed-subscription-secrets` is enabled. The
+  decision is then `INDETERMINATE` on both transports. Set
+  `secretsSealingKey` to let the client seal them.
+
+### Added
+
+- `SaplModuleOptions.secretsSealingKey`, also on `HttpPdpClientOptions`
+  and `RsocketPdpClientOptions`: the public X25519 key of the PDP as a
+  JWK with a key id, as `sapl bundle keygen-secrets` writes it. The
+  client seals the secrets of every subscription to this key before it
+  sends them, over HTTP and RSocket, for single and multi-subscriptions.
+  Names and nesting stay readable and every value becomes an `ENC[...]`
+  token only the PDP can open. The client takes every value as clear
+  text and seals it, also a text that looks like `ENC[...]`. A key that
+  cannot seal fails the start of the application. Secrets that cannot
+  be sealed fail the call before anything is sent.
+- Without `secretsSealingKey` a subscription that holds secrets fails
+  the call and is not sent. `decideOnce` and `multiDecideAllOnce`
+  reject, the streaming methods throw. The new option
+  `allowUnsealedSubscriptionSecrets` lets such secrets leave as given,
+  for a node with `allow-unsealed-subscription-secrets`. The client
+  then warns once when it is built, and the warning says who can read
+  the secrets with TLS and without it.
+- `SaplModuleOptions.rsocketFormat` and `RsocketPdpClientOptions.format`
+  with the values `'auto'`, `'binary'` and `'protobuf'`. The default
+  `'auto'` speaks the binary format and falls back to protobuf, once
+  and for the lifetime of the client, if the node refuses the binary
+  format, as a SAPL Node 4.1 does. The fallback is logged as a warning.
+
+### Fixed
+
+- The RSocket client opens a new connection after its connection
+  ended. Before, every decision after an outage of the node stayed
+  `INDETERMINATE` until the application restarted.
+- A streamed decision without payload bytes is read as the
+  `INDETERMINATE` decision it stands for. A SAPL Node 5.0.0 sends
+  `INDETERMINATE` this way, and the client skipped it before.
+
 ## 2.0.0 — 2026-05-25
 
 Replaces the 1.x enforcement model with the SAPL 4.1 planner and a single

@@ -26,6 +26,10 @@ class FakeRSocket {
     return { cancel: () => undefined };
   }
 
+  onClose(): void {
+    /* the fake connection never ends */
+  }
+
   close(): void {
     /* no-op for the fake */
   }
@@ -91,6 +95,8 @@ describe('RsocketPdpClient streaming resilience: first-decision timeout, decode 
     return new RsocketPdpClient({
       host: 'localhost',
       port: 7000,
+      tls: {},
+      format: 'protobuf',
       timeoutMs,
       streamingRetryBaseDelayMs: 50,
       streamingRetryMaxDelayMs: 50,

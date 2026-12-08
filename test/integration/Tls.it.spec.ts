@@ -1,6 +1,8 @@
+import { Logger } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
-import { HttpPdpClient } from '../../lib/transport/HttpPdpClient';
-import { RsocketPdpClient } from '../../lib/transport/RsocketPdpClient';
+import { format } from 'node:util';
+import { ERROR_HTTP_WITHOUT_TLS, HttpPdpClient } from '../../lib/transport/HttpPdpClient';
+import { ERROR_RSOCKET_WITHOUT_TLS, RsocketPdpClient } from '../../lib/transport/RsocketPdpClient';
 import { startSaplNode, type StartedSaplNode } from './sapl-node-container';
 
 describe('TLS transport (integration, requires docker + local sapl-node image + test fixture certs)', () => {
@@ -49,7 +51,7 @@ describe('TLS transport (integration, requires docker + local sapl-node image + 
       const client = new RsocketPdpClient({
         host: node.rsocketHost,
         port: node.rsocketPort,
-        tls: { ca: caPem, servername: 'localhost' },
+        tls: { ca: caPem },
       });
       try {
         const decision = await client.decideOnce({ subject: 'alice', action: 'read', resource: 'doc-1' });
@@ -96,7 +98,7 @@ describe('TLS transport (integration, requires docker + local sapl-node image + 
       const client = new RsocketPdpClient({
         host: node.rsocketHost,
         port: node.rsocketPort,
-        tls: { servername: 'localhost' },
+        tls: {},
       });
       try {
         const decision = await client.decideOnce({ subject: 'alice', action: 'read', resource: 'doc-1' });
@@ -109,30 +111,36 @@ describe('TLS transport (integration, requires docker + local sapl-node image + 
 });
 
 describe('TLS construction guards (no container needed)', () => {
-  test('whenHttpClientPlainHttpToNonLoopbackThenConstructionThrows', () => {
-    expect(() => new HttpPdpClient({ baseUrl: 'http://pdp.example.com:8443' })).toThrow(
-      'plain HTTP and targets a non-loopback host',
+  const HOSTS = ['pdp.example.com', 'localhost', '127.0.0.1'];
+
+  beforeEach(() => {
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test.each(HOSTS)('whenHttpClientPlainHttpTo%sThenConstructionThrows', (host) => {
+    const baseUrl = `http://${host}:8443`;
+
+    expect(() => new HttpPdpClient({ baseUrl })).toThrow(format(ERROR_HTTP_WITHOUT_TLS, baseUrl));
+  });
+
+  test.each(HOSTS)('whenRsocketClientPlainTcpTo%sThenConstructionThrows', (host) => {
+    expect(() => new RsocketPdpClient({ host, port: 7000 })).toThrow(
+      format(ERROR_RSOCKET_WITHOUT_TLS, host, 7000),
     );
   });
 
-  test('whenRsocketClientPlainTcpToNonLoopbackThenConstructionThrows', () => {
-    expect(() => new RsocketPdpClient({ host: 'pdp.example.com', port: 7000 })).toThrow(
-      'refuses to connect plaintext',
-    );
-  });
-
-  test('whenHttpClientPlainHttpToLoopbackThenAllowed', () => {
-    const client = new HttpPdpClient({ baseUrl: 'http://localhost:8443' });
+  test.each(HOSTS)('whenHttpClientPlainHttpTo%sAndInsecureConnectionsAllowedThenAllowed', (host) => {
+    const client = new HttpPdpClient({ baseUrl: `http://${host}:8443`, allowInsecureConnections: true });
     expect(client).toBeInstanceOf(HttpPdpClient);
   });
 
-  test('whenRsocketClientPlainTcpToLoopbackThenAllowed', () => {
-    const client = new RsocketPdpClient({ host: 'localhost', port: 7000 });
-    expect(client).toBeInstanceOf(RsocketPdpClient);
-  });
-
-  test('whenRsocketClientPlainTcpToLoopbackIpv4ThenAllowed', () => {
-    const client = new RsocketPdpClient({ host: '127.0.0.1', port: 7000 });
+  test.each(HOSTS)('whenRsocketClientPlainTcpTo%sAndInsecureConnectionsAllowedThenAllowed', (host) => {
+    const client = new RsocketPdpClient({ host, port: 7000, allowInsecureConnections: true });
     expect(client).toBeInstanceOf(RsocketPdpClient);
   });
 });

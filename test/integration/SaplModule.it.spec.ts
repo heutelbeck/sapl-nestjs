@@ -39,7 +39,7 @@ describe('SaplModule transport wiring (integration, requires docker + local sapl
       baseUrl: node.httpUrl,
       rsocketHost: node.rsocketHost,
       rsocketPort: node.rsocketPort,
-      tls: { ca: caPem, servername: 'localhost' },
+      tls: { ca: caPem },
     });
     try {
       const decision = await service.decideOnce({ subject: 'alice', action: 'read', resource: 'doc-1' });
