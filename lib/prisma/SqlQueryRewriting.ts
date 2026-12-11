@@ -9,9 +9,8 @@
  * fail-closed; policies targeting Prisma use typed `criteria`.
  */
 
-/** Obligation `type` discriminators this transform claims. */
+/** Obligation `type` discriminator this transform claims. */
 export const CONSTRAINT_TYPE_SQL = 'sql:queryRewriting';
-export const CONSTRAINT_TYPE_RELATIONAL = 'relational:queryRewriting';
 
 type Where = Record<string, unknown>;
 type OperationArgs = Record<string, unknown>;

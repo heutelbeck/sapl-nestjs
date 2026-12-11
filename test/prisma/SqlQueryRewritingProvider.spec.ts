@@ -93,15 +93,15 @@ describe('rewriteSqlQuery', () => {
 describe('SqlQueryRewritingProvider', () => {
   const provider = new SqlQueryRewritingProvider();
 
-  it.each(['sql:queryRewriting', 'relational:queryRewriting'])(
-    'claims %s with a sql_query mapper',
-    (type) => {
-      const handlers = provider.getHandlers({ type, criteria: [{ column: 'a', op: '=', value: 1 }] });
-      expect(handlers).toHaveLength(1);
-      expect(handlers[0]).toMatchObject({ signal: 'sql_query', shape: 'mapper' });
-      expect((handlers[0].handler({}) as { where: unknown }).where).toEqual({ a: 1 });
-    },
-  );
+  it('claims sql:queryRewriting with a sql_query mapper', () => {
+    const handlers = provider.getHandlers({
+      type: 'sql:queryRewriting',
+      criteria: [{ column: 'a', op: '=', value: 1 }],
+    });
+    expect(handlers).toHaveLength(1);
+    expect(handlers[0]).toMatchObject({ signal: 'sql_query', shape: 'mapper' });
+    expect((handlers[0].handler({}) as { where: unknown }).where).toEqual({ a: 1 });
+  });
 
   it('does not claim other obligation types', () => {
     expect(provider.getHandlers({ type: 'filterJsonContent' })).toHaveLength(0);
