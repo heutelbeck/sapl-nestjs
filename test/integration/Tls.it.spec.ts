@@ -134,13 +134,13 @@ describe('TLS construction guards (no container needed)', () => {
     );
   });
 
-  test.each(HOSTS)('whenHttpClientPlainHttpTo%sAndInsecureConnectionsAllowedThenAllowed', (host) => {
-    const client = new HttpPdpClient({ baseUrl: `http://${host}:8443`, allowInsecureConnections: true });
+  test.each(HOSTS)('whenHttpClientPlainHttpTo%sAndInsecureTransportAllowedThenAllowed', (host) => {
+    const client = new HttpPdpClient({ baseUrl: `http://${host}:8443`, allowInsecureTransport: true });
     expect(client).toBeInstanceOf(HttpPdpClient);
   });
 
-  test.each(HOSTS)('whenRsocketClientPlainTcpTo%sAndInsecureConnectionsAllowedThenAllowed', (host) => {
-    const client = new RsocketPdpClient({ host, port: 7000, allowInsecureConnections: true });
+  test.each(HOSTS)('whenRsocketClientPlainTcpTo%sAndInsecureTransportAllowedThenAllowed', (host) => {
+    const client = new RsocketPdpClient({ host, port: 7000, allowInsecureTransport: true });
     expect(client).toBeInstanceOf(RsocketPdpClient);
   });
 });

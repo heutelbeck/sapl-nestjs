@@ -161,7 +161,7 @@ describe('sealed secrets of subscriptions (integration, requires docker + local 
       (key) =>
         new HttpPdpClient({
           baseUrl: node.httpUrl,
-          allowInsecureConnections: true,
+          allowInsecureTransport: true,
           secretsSealingKey: key,
           allowUnsealedSubscriptionSecrets: key === undefined,
         }),
@@ -174,7 +174,7 @@ describe('sealed secrets of subscriptions (integration, requires docker + local 
           host: node.rsocketHost,
           port: node.rsocketPort,
           format,
-          allowInsecureConnections: true,
+          allowInsecureTransport: true,
           secretsSealingKey: key,
           allowUnsealedSubscriptionSecrets: key === undefined,
         }),

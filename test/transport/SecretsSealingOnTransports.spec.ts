@@ -152,7 +152,7 @@ const secretsOf = (sent: AuthorizationSubscription): unknown => sent.secrets;
 interface Setup {
   readonly secretsSealingKey?: SealingKey;
   readonly allowUnsealedSubscriptionSecrets?: boolean;
-  readonly allowInsecureConnections?: boolean;
+  readonly allowInsecureTransport?: boolean;
   readonly withoutTls?: boolean;
 }
 
@@ -600,7 +600,7 @@ describe.each(WIRES)('secrets of subscriptions over %s', (_name, wire) => {
         const client = wire.client({
           allowUnsealedSubscriptionSecrets: true,
           withoutTls,
-          allowInsecureConnections: withoutTls,
+          allowInsecureTransport: withoutTls,
         });
         const whenBuilt = unsealedWarnings();
         for (const route of ROUTES) {
@@ -706,15 +706,15 @@ describe.each(WIRES)('secrets of subscriptions over %s', (_name, wire) => {
       );
     });
 
-    it('without TLS is accepted with the option allowInsecureConnections and warned of once', () => {
-      build({ withoutTls: true, allowInsecureConnections: true });
+    it('without TLS is accepted with the option allowInsecureTransport and warned of once', () => {
+      build({ withoutTls: true, allowInsecureTransport: true });
 
       expect(withoutTlsWarnings()).toStrictEqual([wire.withoutTlsWarning]);
     });
 
-    it('with TLS is not warned of, with or without the option allowInsecureConnections', () => {
+    it('with TLS is not warned of, with or without the option allowInsecureTransport', () => {
       build({});
-      build({ allowInsecureConnections: true });
+      build({ allowInsecureTransport: true });
 
       expect(withoutTlsWarnings()).toStrictEqual([]);
     });

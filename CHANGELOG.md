@@ -12,7 +12,7 @@ Moves the client to SAPL 5.0.0.
   transport. Before, a connection without TLS to `localhost` was
   accepted without an option, so an application that reaches a local
   PDP over plain HTTP or RSocket now fails at the start. The new option
-  `allowInsecureConnections` accepts the risk and makes the client warn
+  `allowInsecureTransport` accepts the risk and makes the client warn
   once when it is built.
 - **The option `servername` of `TlsConfig` is gone.** The RSocket
   transport expects the certificate of the PDP to name the host it

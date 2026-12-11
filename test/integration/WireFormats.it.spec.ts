@@ -60,7 +60,7 @@ describe('wire formats of the RSocket transport (integration, requires docker + 
     node = await startSaplNode({ allowNoAuth: true, policies: POLICIES, pdpConfig: PDP_CONFIG });
     http = new HttpPdpClient({
       baseUrl: node.httpUrl,
-      allowInsecureConnections: true,
+      allowInsecureTransport: true,
       allowUnsealedSubscriptionSecrets: true,
     });
   }, 180_000);
@@ -78,7 +78,7 @@ describe('wire formats of the RSocket transport (integration, requires docker + 
       client = new RsocketPdpClient({
         host: node.rsocketHost,
         port: node.rsocketPort,
-        allowInsecureConnections: true,
+        allowInsecureTransport: true,
         allowUnsealedSubscriptionSecrets: true,
         format,
       });
@@ -243,7 +243,7 @@ describe('subscription secrets in clear text (integration, requires docker + loc
       const client = new RsocketPdpClient({
         host: node.rsocketHost,
         port: node.rsocketPort,
-        allowInsecureConnections: true,
+        allowInsecureTransport: true,
         allowUnsealedSubscriptionSecrets: true,
         format,
       });
@@ -265,7 +265,7 @@ describe('subscription secrets in clear text (integration, requires docker + loc
   test('whenNodeAcceptsClearTextSecretsThenHttpClientIsAnswered', async () => {
     const client = new HttpPdpClient({
       baseUrl: node.httpUrl,
-      allowInsecureConnections: true,
+      allowInsecureTransport: true,
       allowUnsealedSubscriptionSecrets: true,
     });
     try {

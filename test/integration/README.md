@@ -47,7 +47,7 @@ The error message names the missing image tag.
 
 The nodes of these tests listen without TLS, except in `Tls.it.spec.ts`
 and `SaplModule.it.spec.ts`. Every client of such a node sets
-`allowInsecureConnections: true`. Clients that send secrets in clear
+`allowInsecureTransport: true`. Clients that send secrets in clear
 text on purpose set `allowUnsealedSubscriptionSecrets: true`.
 
 ## CI integration

@@ -9,7 +9,7 @@ describe('HttpPdpClient (integration, requires docker + local sapl-node image)',
 
     beforeAll(async () => {
       node = await startSaplNode({ allowNoAuth: true });
-      client = new HttpPdpClient({ baseUrl: node.httpUrl, allowInsecureConnections: true });
+      client = new HttpPdpClient({ baseUrl: node.httpUrl, allowInsecureTransport: true });
     }, 180_000);
 
     afterAll(async () => {
@@ -64,7 +64,7 @@ describe('HttpPdpClient (integration, requires docker + local sapl-node image)',
       });
       client = new HttpPdpClient({
         baseUrl: node.httpUrl,
-        allowInsecureConnections: true,
+        allowInsecureTransport: true,
         username: 'tester',
         secret: password,
       });
@@ -84,7 +84,7 @@ describe('HttpPdpClient (integration, requires docker + local sapl-node image)',
     test('whenDecideOnceCalledWithWrongPasswordThenIndeterminateReturned', async () => {
       const wrong = new HttpPdpClient({
         baseUrl: node.httpUrl,
-        allowInsecureConnections: true,
+        allowInsecureTransport: true,
         username: 'tester',
         secret: 'wrong-password',
       });
@@ -116,7 +116,7 @@ describe('HttpPdpClient (integration, requires docker + local sapl-node image)',
       });
       client = new HttpPdpClient({
         baseUrl: node.httpUrl,
-        allowInsecureConnections: true,
+        allowInsecureTransport: true,
         token: wireToken,
       });
     }, 180_000);
@@ -133,7 +133,7 @@ describe('HttpPdpClient (integration, requires docker + local sapl-node image)',
     });
 
     test('whenDecideOnceCalledWithoutCredentialsThenIndeterminateReturnedFailClosed', async () => {
-      const unauthed = new HttpPdpClient({ baseUrl: node.httpUrl, allowInsecureConnections: true });
+      const unauthed = new HttpPdpClient({ baseUrl: node.httpUrl, allowInsecureTransport: true });
       try {
         const decision = await unauthed.decideOnce({ subject: 'alice', action: 'read', resource: 'doc-1' });
         expect(decision.decision).toBe('INDETERMINATE');

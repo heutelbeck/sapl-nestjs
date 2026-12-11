@@ -40,12 +40,12 @@ const ERROR_RSOCKET_PORT_REQUIRED = 'RsocketPdpClient requires a positive port n
 const ERROR_RSOCKET_AUTH_CONFLICT =
   'RSocket auth conflict: configure at most one of basic / apiKey / oauth2.';
 export const ERROR_RSOCKET_WITHOUT_TLS =
-  'The RSocket connection to the PDP at %s:%d has no TLS, which protects neither subscriptions nor decisions. Configure tls, or set allowInsecureConnections to accept the risk.';
+  'The RSocket connection to the PDP at %s:%d has no TLS, which protects neither subscriptions nor decisions. Configure tls, or set allowInsecureTransport to accept the risk.';
 
 export const WARN_FALLBACK_TO_PROTOBUF =
   'The PDP refused the SAPL binary format. This client speaks protobuf to it from now on.';
 export const WARN_RSOCKET_WITHOUT_TLS =
-  'The RSocket connection to the PDP at %s:%d has no TLS, as allowInsecureConnections permits. Everyone on the network path can read and change subscriptions and decisions. Configure tls in production.';
+  'The RSocket connection to the PDP at %s:%d has no TLS, as allowInsecureTransport permits. Everyone on the network path can read and change subscriptions and decisions. Configure tls in production.';
 
 /** An encoding of the payloads of a connection, which the SETUP frame names as the data MIME type. */
 type WireFormat = 'binary' | 'protobuf';
@@ -124,7 +124,7 @@ export interface RsocketPdpClientOptions {
   readonly timeoutMs?: number;
   /**
    * Optional TLS configuration. Without this the client is refused unless
-   * `allowInsecureConnections` is set.
+   * `allowInsecureTransport` is set.
    */
   readonly tls?: TlsConfig;
   /** Base delay (ms) for the streaming reconnect backoff. */
@@ -156,7 +156,7 @@ export interface RsocketPdpClientOptions {
    * on the network path can read and change subscriptions and decisions. The
    * client warns once when it is built. Off by default.
    */
-  readonly allowInsecureConnections?: boolean;
+  readonly allowInsecureTransport?: boolean;
 }
 
 /**
@@ -201,7 +201,7 @@ export class RsocketPdpClient implements PdpClient {
     }
     const protectedByTls = options.tls !== undefined;
     if (!protectedByTls) {
-      if (!options.allowInsecureConnections) {
+      if (!options.allowInsecureTransport) {
         throw new Error(format(ERROR_RSOCKET_WITHOUT_TLS, options.host, options.port));
       }
       this.logger.warn(format(WARN_RSOCKET_WITHOUT_TLS, options.host, options.port));

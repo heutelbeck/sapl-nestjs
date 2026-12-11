@@ -47,7 +47,7 @@ export interface SaplModuleOptions {
    * Optional TLS configuration for the connection to the PDP. Without this
    * the HTTP transport uses Node's default trust store. A connection without
    * TLS, which is plain HTTP or RSocket without this block, is refused at
-   * client construction unless `allowInsecureConnections` is set.
+   * client construction unless `allowInsecureTransport` is set.
    */
   tls?: TlsConfig;
   /**
@@ -71,7 +71,7 @@ export interface SaplModuleOptions {
    * network path can read and change subscriptions and decisions. A warning
    * is logged once at the start. Default: false.
    */
-  allowInsecureConnections?: boolean;
+  allowInsecureTransport?: boolean;
   /** Options merged into ClsModule.forRoot(). Default: { global: true, middleware: { mount: true } } */
   cls?: Partial<ClsModuleOptions>;
   /**

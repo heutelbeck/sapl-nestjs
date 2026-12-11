@@ -47,7 +47,7 @@ For setup instructions, configuration options, the constraint handler reference,
 
 The connection to the PDP carries subscriptions and decisions, so it must be protected by TLS. A client for a connection without TLS is not built: a `baseUrl` with `http://` on the HTTP transport, or no `tls` block on the RSocket transport, fails the start of the application. This holds for every host, `localhost` included, and whether or not credentials are configured.
 
-`allowInsecureConnections: true` accepts the risk, for example for a PDP on the same machine during development. The client then logs a warning when it is built.
+`allowInsecureTransport: true` accepts the risk, for example for a PDP on the same machine during development. The client then logs a warning when it is built.
 
 ## Sealing the Secrets of Subscriptions
 

@@ -60,7 +60,7 @@ const MAX_CONSTRAINT_COUNT = 100;
 const ERROR_BUFFER_OVERFLOW = 'PDP streaming buffer overflow';
 const ERROR_HTTP_BASE_REQUIRED = 'HttpPdpClient requires a baseUrl.';
 export const ERROR_HTTP_WITHOUT_TLS =
-  'The PDP base URL %s uses plain HTTP, which protects neither subscriptions nor decisions. Use HTTPS, or set allowInsecureConnections to accept the risk.';
+  'The PDP base URL %s uses plain HTTP, which protects neither subscriptions nor decisions. Use HTTPS, or set allowInsecureTransport to accept the risk.';
 const ERROR_MIXED_AUTH =
   'PDP authentication conflict: both token and username/secret are configured. Use either Bearer token (token) or Basic Auth (username + secret), not both.';
 const ERROR_PARTIAL_BASIC_AUTH = 'PDP Basic Auth requires both username and secret to be configured.';
@@ -69,7 +69,7 @@ const ERROR_STREAM_INACTIVITY = 'PDP decision stream went silent past the inacti
 const ERROR_STREAM_NO_BODY = 'PDP streaming response has no body';
 
 export const WARN_HTTP_WITHOUT_TLS =
-  'The connection to the PDP at %s uses plain HTTP, as allowInsecureConnections permits. Everyone on the network path can read and change subscriptions and decisions. Use HTTPS in production.';
+  'The connection to the PDP at %s uses plain HTTP, as allowInsecureTransport permits. Everyone on the network path can read and change subscriptions and decisions. Use HTTPS in production.';
 
 /**
  * Per-instance fetch resolver. When a TLS dispatcher is configured the
@@ -292,7 +292,7 @@ export interface HttpPdpClientOptions {
   /**
    * Optional TLS configuration applied when `baseUrl` is HTTPS.
    * Without this the client uses Node's default trust store. A `baseUrl`
-   * with plain HTTP is refused unless `allowInsecureConnections` is set.
+   * with plain HTTP is refused unless `allowInsecureTransport` is set.
    */
   readonly tls?: TlsConfig;
   /**
@@ -314,7 +314,7 @@ export interface HttpPdpClientOptions {
    * on the network path can read and change subscriptions and decisions. The
    * client warns once when it is built. Off by default.
    */
-  readonly allowInsecureConnections?: boolean;
+  readonly allowInsecureTransport?: boolean;
 }
 
 export class HttpPdpClient implements PdpClient {
@@ -367,7 +367,7 @@ export class HttpPdpClient implements PdpClient {
     const parsedUrl = new URL(options.baseUrl);
     const protectedByTls = parsedUrl.protocol !== 'http:';
     if (!protectedByTls) {
-      if (!options.allowInsecureConnections) {
+      if (!options.allowInsecureTransport) {
         throw new Error(format(ERROR_HTTP_WITHOUT_TLS, parsedUrl.origin));
       }
       this.logger.warn(format(WARN_HTTP_WITHOUT_TLS, parsedUrl.origin));
