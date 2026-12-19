@@ -74,7 +74,7 @@ function buildClient(options: SaplModuleOptions): PdpClient {
         streamingRetryMaxDelay: options.streamingRetryMaxDelay,
         tls: options.tls,
         secretsSealingKey: options.secretsSealingKey,
-        allowUnsealedSubscriptionSecrets: options.allowUnsealedSubscriptionSecrets,
+        usePlaintextSubscriptionSecrets: options.usePlaintextSubscriptionSecrets,
         allowInsecureTransport: options.allowInsecureTransport,
       });
     case 'rsocket':
@@ -91,7 +91,7 @@ function buildClient(options: SaplModuleOptions): PdpClient {
         tls: options.tls,
         format: options.rsocketFormat,
         secretsSealingKey: options.secretsSealingKey,
-        allowUnsealedSubscriptionSecrets: options.allowUnsealedSubscriptionSecrets,
+        usePlaintextSubscriptionSecrets: options.usePlaintextSubscriptionSecrets,
         allowInsecureTransport: options.allowInsecureTransport,
       });
   }

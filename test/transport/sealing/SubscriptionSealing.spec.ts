@@ -11,8 +11,8 @@ import {
   ERROR_UNSEALABLE_VALUE,
   SecretSealingError,
   SubscriptionSealing,
-  WARN_UNSEALED_SECRETS_WITH_TLS,
-  WARN_UNSEALED_SECRETS_WITHOUT_TLS,
+  WARN_PLAINTEXT_SECRETS_WITH_TLS,
+  WARN_PLAINTEXT_SECRETS_WITHOUT_TLS,
   type SealingKey,
 } from '../../../lib/transport/sealing/SubscriptionSealing';
 import type { AuthorizationSubscription } from '../../../lib/types';
@@ -214,7 +214,7 @@ describe('sealing the secrets of subscriptions', () => {
 
   describe('a sealing without the key', () => {
     const withoutKey = SubscriptionSealing.to(undefined);
-    const unsealedAllowed = SubscriptionSealing.to(undefined, true);
+    const plaintext = SubscriptionSealing.to(undefined, true);
 
     it.each([
       ['secrets', { apiKey: SECRET }],
@@ -249,39 +249,37 @@ describe('sealing the secrets of subscriptions', () => {
       expect([withoutKey.seal(given), withoutKey.sealAll(multi)]).toStrictEqual([given, multi]);
     });
 
-    it('sends secrets as given if unsealed secrets are allowed', () => {
-      const given = subscription({ apiKey: SECRET });
+    it('sends secrets as given in plaintext mode', () => {
+      const given = subscription({ apiKey: SECRET, token: javaLeaf });
       const multi = { subscriptions: { a: given } };
 
-      expect([unsealedAllowed.seal(given) === given, unsealedAllowed.sealAll(multi) === multi]).toStrictEqual(
-        [true, true],
-      );
+      expect([plaintext.seal(given) === given, plaintext.sealAll(multi) === multi]).toStrictEqual([
+        true,
+        true,
+      ]);
     });
   });
 
-  describe('a sealing with the key', () => {
-    it('seals also if unsealed secrets are allowed', () => {
-      const both = SubscriptionSealing.to(RECIPIENT_PUBLIC_KEY, true);
-
-      expect(unsealed(both.seal(subscription({ apiKey: SECRET })).secrets)).toStrictEqual({ apiKey: SECRET });
-    });
+  it('rejects a sealing key together with plaintext mode', () => {
+    expect(() => SubscriptionSealing.to(RECIPIENT_PUBLIC_KEY, true)).toThrow(
+      /secretsSealingKey.*usePlaintextSubscriptionSecrets/,
+    );
   });
 
-  describe('the warning about unsealed secrets', () => {
+  describe('the warning about plaintext secrets', () => {
     const noKey = undefined;
 
     it.each([
-      ['no key, unsealed secrets allowed and TLS', noKey, true, true, WARN_UNSEALED_SECRETS_WITH_TLS],
-      ['no key, unsealed secrets allowed and no TLS', noKey, true, false, WARN_UNSEALED_SECRETS_WITHOUT_TLS],
-      ['no key and unsealed secrets not allowed', noKey, false, false, undefined],
+      ['plaintext mode and TLS', noKey, true, true, WARN_PLAINTEXT_SECRETS_WITH_TLS],
+      ['plaintext mode and no TLS', noKey, true, false, WARN_PLAINTEXT_SECRETS_WITHOUT_TLS],
+      ['neither option', noKey, false, false, undefined],
       ['a key and TLS', RECIPIENT_PUBLIC_KEY, false, true, undefined],
-      ['a key, unsealed secrets allowed and no TLS', RECIPIENT_PUBLIC_KEY, true, false, undefined],
-    ])('for %s', (_description, key, unsealedSecretsAllowed, tls, warning) => {
-      expect(SubscriptionSealing.to(key, unsealedSecretsAllowed).unsealedSecretsWarning(tls)).toBe(warning);
+    ])('for %s', (_description, key, plaintextMode, tls, warning) => {
+      expect(SubscriptionSealing.to(key, plaintextMode).plaintextSecretsWarning(tls)).toBe(warning);
     });
 
     it('names the option that seals in both of its texts, which differ', () => {
-      const texts = [WARN_UNSEALED_SECRETS_WITH_TLS, WARN_UNSEALED_SECRETS_WITHOUT_TLS];
+      const texts = [WARN_PLAINTEXT_SECRETS_WITH_TLS, WARN_PLAINTEXT_SECRETS_WITHOUT_TLS];
 
       expect([texts.every((text) => text.includes('secretsSealingKey')), new Set(texts).size]).toStrictEqual([
         true,

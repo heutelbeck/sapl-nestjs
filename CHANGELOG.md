@@ -37,7 +37,7 @@ Moves the client to SAPL 5.0.0.
 
 - **The secrets of a subscription must be sealed for the node.** A SAPL
   Node 5.0.0 refuses secrets in clear text unless
-  `io.sapl.node.allow-unsealed-subscription-secrets` is enabled. The
+  `io.sapl.node.usePlaintextSubscriptionSecrets` is enabled. The
   decision is then `INDETERMINATE` on both transports. Set
   `secretsSealingKey` to let the client seal them.
 
@@ -53,13 +53,11 @@ Moves the client to SAPL 5.0.0.
   text and seals it, also a text that looks like `ENC[...]`. A key that
   cannot seal fails the start of the application. Secrets that cannot
   be sealed fail the call before anything is sent.
-- Without `secretsSealingKey` a subscription that holds secrets fails
-  the call and is not sent. `decideOnce` and `multiDecideAllOnce`
-  reject, the streaming methods throw. The new option
-  `allowUnsealedSubscriptionSecrets` lets such secrets leave as given,
-  for a node with `allow-unsealed-subscription-secrets`. The client
-  then warns once when it is built, and the warning says who can read
-  the secrets with TLS and without it.
+- `usePlaintextSubscriptionSecrets` sends every secret unchanged and
+  logs one warning when the client is built. Combining this option with
+  `secretsSealingKey` fails at startup. With neither option, the client
+  refuses the entire request if any subscription holds secrets.
+  `decideOnce` and `multiDecideAllOnce` reject and streaming methods throw.
 - `SaplModuleOptions.rsocketFormat` and `RsocketPdpClientOptions.format`
   with the values `'auto'`, `'binary'` and `'protobuf'`. The default
   `'auto'` speaks the binary format and falls back to protobuf, once

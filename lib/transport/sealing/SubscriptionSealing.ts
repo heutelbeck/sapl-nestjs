@@ -14,15 +14,17 @@ export const ERROR_KEY_UNUSABLE =
 export const ERROR_KEY_WITHOUT_ID =
   'The key that seals the secrets of subscriptions must name a key id, so the PDP finds its private key.';
 export const ERROR_NO_SEALING_KEY =
-  'The client has no sealing key. Configure secretsSealingKey with the public key of the PDP, or set allowUnsealedSubscriptionSecrets to send secrets unsealed.';
+  'The client has no sealing key. Configure secretsSealingKey with the public key of the PDP, or set usePlaintextSubscriptionSecrets to send secrets unchanged.';
+export const ERROR_SEALING_WITH_PLAINTEXT =
+  'The client cannot use secretsSealingKey and usePlaintextSubscriptionSecrets together. Choose one option.';
 export const ERROR_SECRETS_NOT_SEALABLE =
   'The secrets of the subscription cannot be sealed, so it is not sent: %s';
 export const ERROR_UNSEALABLE_VALUE = 'Refusing to seal a value of the kind %s in a secrets object.';
 
-export const WARN_UNSEALED_SECRETS_WITH_TLS =
-  'The secrets of subscriptions are sent unsealed, as allowUnsealedSubscriptionSecrets permits. TLS protects them on the way, but every party that ends TLS before the PDP, such as a proxy or a load balancer, and every log on that way can read them. Configure secretsSealingKey with the public key of the PDP to seal them.';
-export const WARN_UNSEALED_SECRETS_WITHOUT_TLS =
-  'The secrets of subscriptions are sent unsealed over a connection without TLS, as allowUnsealedSubscriptionSecrets permits. Everyone on the network path can read them. Configure secretsSealingKey with the public key of the PDP to seal them.';
+export const WARN_PLAINTEXT_SECRETS_WITH_TLS =
+  'The client sends subscription secrets unchanged because usePlaintextSubscriptionSecrets is set. TLS protects them in transit, but a proxy or load balancer that terminates TLS can read and log them. Configure secretsSealingKey with the public key of the PDP to seal them.';
+export const WARN_PLAINTEXT_SECRETS_WITHOUT_TLS =
+  'The client sends subscription secrets unchanged because usePlaintextSubscriptionSecrets is set. Without TLS everyone on the network path can read them. Configure secretsSealingKey with the public key of the PDP to seal them.';
 
 const KEY_TYPE = 'OKP';
 const CURVE = 'X25519';
@@ -75,44 +77,47 @@ class UnsealableValue extends Error {
  * <p>
  * The values are not looked into. A text that has the shape of a sealed value
  * is a text like any other and is sealed. Without a key, secrets are refused
- * unless the client is told to send them unsealed.
+ * unless the client uses plaintext mode.
  */
 export class SubscriptionSealing {
   private constructor(
     private readonly recipient: Recipient | undefined,
-    private readonly allowUnsealedSecrets: boolean,
+    private readonly usePlaintextSubscriptionSecrets: boolean,
   ) {}
 
   /**
-   * Seals to the public part of the key. Without a key, a subscription that
-   * holds secrets is refused, or sent as given if unsealed secrets are allowed.
-   * A key wins over that permission.
+   * Seals to the public part of the key or sends all secrets unchanged in
+   * plaintext mode. Without either option, subscriptions with secrets fail.
    *
    * @param key the X25519 key of the PDP with a key id, or undefined
-   * @param allowUnsealedSecrets whether secrets may be sent as given if there
-   * is no key
+   * @param usePlaintextSubscriptionSecrets whether to send secrets unchanged
    * @returns the sealing
-   * @throws Error if the key is no JWK object, not X25519, names no key id or
-   * holds no usable public key
+   * @throws Error if a key and plaintext mode are both configured or the key is invalid
    */
-  static to(key: SealingKey | undefined, allowUnsealedSecrets = false): SubscriptionSealing {
-    return new SubscriptionSealing(key === undefined ? undefined : recipientOf(key), allowUnsealedSecrets);
+  static to(key: SealingKey | undefined, usePlaintextSubscriptionSecrets = false): SubscriptionSealing {
+    if (key !== undefined && usePlaintextSubscriptionSecrets) {
+      throw new Error(ERROR_SEALING_WITH_PLAINTEXT);
+    }
+    return new SubscriptionSealing(
+      key === undefined ? undefined : recipientOf(key),
+      usePlaintextSubscriptionSecrets,
+    );
   }
 
   /**
-   * What a client that sends secrets unsealed warns of when it is built.
+   * The warning logged once when a client is built in plaintext mode.
    *
    * @param protectedByTls whether the connection to the PDP has TLS
    * @returns the warning, or undefined if secrets are sealed or refused
    */
-  unsealedSecretsWarning(protectedByTls: boolean): string | undefined {
-    if (this.recipient !== undefined || !this.allowUnsealedSecrets) {
+  plaintextSecretsWarning(protectedByTls: boolean): string | undefined {
+    if (!this.usePlaintextSubscriptionSecrets) {
       return undefined;
     }
     if (protectedByTls) {
-      return WARN_UNSEALED_SECRETS_WITH_TLS;
+      return WARN_PLAINTEXT_SECRETS_WITH_TLS;
     }
-    return WARN_UNSEALED_SECRETS_WITHOUT_TLS;
+    return WARN_PLAINTEXT_SECRETS_WITHOUT_TLS;
   }
 
   /**
@@ -122,9 +127,9 @@ export class SubscriptionSealing {
    *
    * @param subscription the subscription
    * @returns the subscription with sealed secrets, or the subscription itself
-   * if it holds no secrets or unsealed secrets are allowed and there is no key
-   * @throws SecretSealingError if the secrets cannot be sealed, or there is no
-   * key and unsealed secrets are not allowed
+   * if it holds no secrets or the client uses plaintext mode
+   * @throws SecretSealingError if sealing fails or the subscription holds
+   * secrets and neither option is configured
    */
   seal(subscription: AuthorizationSubscription): AuthorizationSubscription {
     const secrets = subscription.secrets;
@@ -132,7 +137,7 @@ export class SubscriptionSealing {
       return subscription;
     }
     if (this.recipient === undefined) {
-      if (this.allowUnsealedSecrets || isEmptyObject(secrets)) {
+      if (this.usePlaintextSubscriptionSecrets || isEmptyObject(secrets)) {
         return subscription;
       }
       throw new SecretSealingError(ERROR_NO_SEALING_KEY);
@@ -155,14 +160,12 @@ export class SubscriptionSealing {
    *
    * @param subscriptions the multi-subscription
    * @returns the multi-subscription with sealed secrets, or the
-   * multi-subscription itself if there is no key and unsealed secrets are
-   * allowed
-   * @throws SecretSealingError if the secrets of a subscription cannot be
-   * sealed, or a subscription holds secrets, there is no key and unsealed
-   * secrets are not allowed
+   * multi-subscription itself in plaintext mode
+   * @throws SecretSealingError if sealing fails or a subscription holds
+   * secrets and neither option is configured
    */
   sealAll(subscriptions: MultiAuthorizationSubscription): MultiAuthorizationSubscription {
-    if (this.recipient === undefined && this.allowUnsealedSecrets) {
+    if (this.usePlaintextSubscriptionSecrets) {
       return subscriptions;
     }
     const sealed: Record<string, AuthorizationSubscription> = {};

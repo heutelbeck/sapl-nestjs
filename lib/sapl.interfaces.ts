@@ -56,16 +56,15 @@ export interface SaplModuleOptions {
    * the secrets of each subscription are sealed to this key before they are
    * sent, on both transports, so only the PDP can read them. Every value is
    * taken as clear text and sealed. A key that is no X25519 JWK or names no
-   * key id fails the start. Without the key a subscription that holds secrets
-   * fails the call and is not sent.
+   * key id fails the start. Without a key or plaintext mode a subscription that
+   * holds secrets fails the call and is not sent.
    */
   secretsSealingKey?: SealingKey;
   /**
-   * Lets secrets leave as given if there is no `secretsSealingKey`. Named
-   * after the setting `allow-unsealed-subscription-secrets` a node needs to
-   * accept them. A warning is logged once at the start. Default: false.
+   * Sends every subscription secret unchanged and warns once when the
+   * client is built. Cannot be combined with `secretsSealingKey`. Off by default.
    */
-  allowUnsealedSubscriptionSecrets?: boolean;
+  usePlaintextSubscriptionSecrets?: boolean;
   /**
    * Lets the client connect to the PDP without TLS, so everyone on the
    * network path can read and change subscriptions and decisions. A warning

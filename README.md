@@ -51,7 +51,7 @@ The connection to the PDP carries subscriptions and decisions, so it must be pro
 
 ## Sealing the Secrets of Subscriptions
 
-A SAPL Node 5.0.0 accepts the `secrets` of a subscription only sealed for one of its keys. It refuses secrets in clear text unless `io.sapl.node.allow-unsealed-subscription-secrets` is enabled on the node, and the decision is `INDETERMINATE`.
+By default SAPL Node 5.0.0 requires the `secrets` of a subscription to be sealed for one of its keys. It refuses secrets in clear text unless `io.sapl.node.usePlaintextSubscriptionSecrets` is enabled on the node, and the decision is `INDETERMINATE`.
 
 Give the client the public X25519 key of the PDP with `secretsSealingKey`. It then seals the secrets of every subscription before it sends them, over HTTP and over RSocket, for single and for multi-subscriptions:
 
@@ -72,9 +72,11 @@ The key is a JWK with a key id, as `sapl bundle keygen-secrets -o pdp` writes it
 - A key that is no X25519 JWK or names no key id fails the start of the application.
 - Secrets that cannot be sealed fail the call, and nothing is sent. This is the case for a value that is `undefined`, a function, a symbol, an error or a number that is not finite, and for secrets that are not an object.
 
-Without `secretsSealingKey`, a subscription that holds secrets fails the call and is not sent. `decideOnce` and `multiDecideAllOnce` reject, the streaming methods throw. With `@PreEnforce` and `@StreamEnforce` the protected method does not run, and with `@PostEnforce` its result is not returned.
+Without a key or plaintext mode, the client refuses the entire request if any subscription holds secrets. `decideOnce` and `multiDecideAllOnce` reject, the streaming methods throw. With `@PreEnforce` and `@StreamEnforce` the protected method does not run, and with `@PostEnforce` its result is not returned.
 
-`allowUnsealedSubscriptionSecrets: true` lets secrets leave as given when there is no key, for a node that has `allow-unsealed-subscription-secrets` enabled. The client logs a warning when it is built. With TLS the secrets are protected on the way, but every party that ends TLS before the node, such as a proxy or a load balancer, and every log on that way can read them. Without TLS everyone on the network path can read them. If a key is configured, the key wins and the secrets are sealed.
+`usePlaintextSubscriptionSecrets: true` sends every value unchanged, including literal `ENC[...]` tokens. The client rejects this option together with `secretsSealingKey` at construction. Set `io.sapl.node.usePlaintextSubscriptionSecrets=true` on SAPL Node to pass the values to policy information points unchanged.
+
+The client logs one warning when built in plaintext mode. Without TLS everyone on the network path can read the secrets. A proxy or load balancer that terminates TLS can also read and log them.
 
 Sealing keeps the secrets from being read on the way to the PDP, also behind a proxy that ends TLS. It does not keep decisions from being forged. That needs TLS up to the PDP.
 

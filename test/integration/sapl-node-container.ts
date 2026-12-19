@@ -96,10 +96,10 @@ export interface SaplNodeContainerOptions {
   /** Allow OAuth2 JWT auth. Requires `oauth2IssuerUri`. */
   readonly allowOauth2Auth?: boolean;
   /**
-   * Accept the secrets of a subscription in clear text. By default the node
-   * accepts them only sealed for one of its keys and refuses others.
+   * Pass all subscription secrets to policy information points unchanged.
+   * By default the node requires every value to be sealed for one of its keys.
    */
-  readonly allowUnsealedSubscriptionSecrets?: boolean;
+  readonly usePlaintextSubscriptionSecrets?: boolean;
   /**
    * A JWK file with an X25519 private key for the keyring of the node. The
    * node unseals the secrets of subscriptions that are sealed to its public
@@ -193,8 +193,8 @@ export async function startSaplNode(options: SaplNodeContainerOptions = {}): Pro
   env['IO_SAPL_NODE_ALLOWBASICAUTH'] = String(options.allowBasicAuth ?? false);
   env['IO_SAPL_NODE_ALLOWAPIKEYAUTH'] = String(options.allowApiKeyAuth ?? false);
   env['IO_SAPL_NODE_ALLOWOAUTH2AUTH'] = String(options.allowOauth2Auth ?? false);
-  if (options.allowUnsealedSubscriptionSecrets) {
-    env['IO_SAPL_NODE_ALLOWUNSEALEDSUBSCRIPTIONSECRETS'] = 'true';
+  if (options.usePlaintextSubscriptionSecrets) {
+    env['IO_SAPL_NODE_USEPLAINTEXTSUBSCRIPTIONSECRETS'] = 'true';
   }
   if (options.secretsPrivateKeyPath) {
     const keysDir = mkdtempSync(join(tmpdir(), 'sapl-it-keys-'));

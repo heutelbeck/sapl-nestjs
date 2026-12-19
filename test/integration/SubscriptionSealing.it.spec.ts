@@ -163,7 +163,7 @@ describe('sealed secrets of subscriptions (integration, requires docker + local 
           baseUrl: node.httpUrl,
           allowInsecureTransport: true,
           secretsSealingKey: key,
-          allowUnsealedSubscriptionSecrets: key === undefined,
+          usePlaintextSubscriptionSecrets: key === undefined,
         }),
     ],
     ...FORMATS.map((format): [string, string, (key?: SealingKey) => PdpClient] => [
@@ -176,7 +176,7 @@ describe('sealed secrets of subscriptions (integration, requires docker + local 
           format,
           allowInsecureTransport: true,
           secretsSealingKey: key,
-          allowUnsealedSubscriptionSecrets: key === undefined,
+          usePlaintextSubscriptionSecrets: key === undefined,
         }),
     ]),
   ];

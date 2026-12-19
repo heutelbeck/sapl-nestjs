@@ -354,7 +354,7 @@ describe('PdpService', () => {
       });
 
       const warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-      const service = createService({ allowUnsealedSubscriptionSecrets: true });
+      const service = createService({ usePlaintextSubscriptionSecrets: true });
       const logSpy = jest.spyOn((service as any).client.logger, 'debug');
 
       await service.decideOnce({

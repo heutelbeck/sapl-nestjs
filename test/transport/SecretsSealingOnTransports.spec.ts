@@ -88,8 +88,8 @@ import {
   ERROR_NO_SEALING_KEY,
   ERROR_SECRETS_NOT_SEALABLE,
   SecretSealingError,
-  WARN_UNSEALED_SECRETS_WITH_TLS,
-  WARN_UNSEALED_SECRETS_WITHOUT_TLS,
+  WARN_PLAINTEXT_SECRETS_WITH_TLS,
+  WARN_PLAINTEXT_SECRETS_WITHOUT_TLS,
   type SealingKey,
 } from '../../lib/transport/sealing/SubscriptionSealing';
 import type { AuthorizationSubscription, MultiAuthorizationSubscription } from '../../lib/types';
@@ -117,7 +117,7 @@ const RSOCKET_PORT = 7000;
 const TLS_URL = `https://${HOST}:${HTTP_PORT}`;
 const PLAIN_URL = `http://${HOST}:${HTTP_PORT}`;
 
-const UNSEALED_WARNINGS = [WARN_UNSEALED_SECRETS_WITH_TLS, WARN_UNSEALED_SECRETS_WITHOUT_TLS];
+const PLAINTEXT_WARNINGS = [WARN_PLAINTEXT_SECRETS_WITH_TLS, WARN_PLAINTEXT_SECRETS_WITHOUT_TLS];
 
 const MULTI_ROUTE = /multi/;
 
@@ -151,7 +151,7 @@ const secretsOf = (sent: AuthorizationSubscription): unknown => sent.secrets;
 /** How the client of a test is configured. Its connection has TLS unless the test says otherwise. */
 interface Setup {
   readonly secretsSealingKey?: SealingKey;
-  readonly allowUnsealedSubscriptionSecrets?: boolean;
+  readonly usePlaintextSubscriptionSecrets?: boolean;
   readonly allowInsecureTransport?: boolean;
   readonly withoutTls?: boolean;
 }
@@ -428,7 +428,7 @@ describe.each(WIRES)('secrets of subscriptions over %s', (_name, wire) => {
 
   const warnings = (): string[] => linesOf([warned]);
 
-  const unsealedWarnings = (): string[] => warnings().filter((line) => UNSEALED_WARNINGS.includes(line));
+  const plaintextWarnings = (): string[] => warnings().filter((line) => PLAINTEXT_WARNINGS.includes(line));
 
   beforeEach(() => {
     streams = [];
@@ -500,17 +500,6 @@ describe.each(WIRES)('secrets of subscriptions over %s', (_name, wire) => {
       },
     );
 
-    it('seals also if unsealed secrets are allowed, and does not warn of unsealed secrets', async () => {
-      const client = wire.client({ ...SEALING, allowUnsealedSubscriptionSecrets: true });
-
-      await send(ROUTES[0], client, { apiKey: SECRET });
-
-      expect([
-        wire.sentSecrets().map((request) => request.map((secrets) => unsealed(secrets))),
-        unsealedWarnings(),
-      ]).toStrictEqual([[[{ apiKey: SECRET }]], []]);
-    });
-
     it('neither the secrets nor their tokens are logged, sent or refused', async () => {
       const client = wire.client(SEALING);
       const failures: unknown[] = [];
@@ -565,7 +554,7 @@ describe.each(WIRES)('secrets of subscriptions over %s', (_name, wire) => {
       expect(wire.sentSecrets().length).toBe(2);
     });
 
-    it('neither a failure nor a log line repeats the secrets, and unsealed secrets are not warned of', async () => {
+    it('neither a failure nor a log line repeats the secrets, and there is no plaintext warning', async () => {
       const client = wire.client();
       const failures: unknown[] = [];
       for (const route of ROUTES) {
@@ -577,37 +566,37 @@ describe.each(WIRES)('secrets of subscriptions over %s', (_name, wire) => {
       expect([
         failures.map((failure) => failure instanceof SecretSealingError),
         telling,
-        unsealedWarnings(),
+        plaintextWarnings(),
       ]).toStrictEqual([ROUTES.map(() => true), [], []]);
     });
   });
 
-  describe('of a client without the key that may send secrets unsealed', () => {
+  describe('of a client in plaintext mode', () => {
     it.each(named(ROUTES))('%s sends the secrets as given', async (_route, route) => {
       const secrets = { apiKey: SECRET, nested: { port: 5432 } };
 
-      await send(route, wire.client({ allowUnsealedSubscriptionSecrets: true }), secrets);
+      await send(route, wire.client({ usePlaintextSubscriptionSecrets: true }), secrets);
 
       expect(wire.sentSecrets()).toStrictEqual([Array(route.subscriptions).fill(secrets)]);
     });
 
     it.each([
-      ['with TLS that others on the way may end', false, WARN_UNSEALED_SECRETS_WITH_TLS],
-      ['without TLS that everyone on the way can read them', true, WARN_UNSEALED_SECRETS_WITHOUT_TLS],
+      ['with TLS that others on the way may end', false, WARN_PLAINTEXT_SECRETS_WITH_TLS],
+      ['without TLS that everyone on the way can read them', true, WARN_PLAINTEXT_SECRETS_WITHOUT_TLS],
     ])(
       'the client warns %s, once when it is built and for no request',
       async (_description, withoutTls, warning) => {
         const client = wire.client({
-          allowUnsealedSubscriptionSecrets: true,
+          usePlaintextSubscriptionSecrets: true,
           withoutTls,
           allowInsecureTransport: withoutTls,
         });
-        const whenBuilt = unsealedWarnings();
+        const whenBuilt = plaintextWarnings();
         for (const route of ROUTES) {
           await send(route, client, { apiKey: SECRET });
         }
 
-        expect([whenBuilt, unsealedWarnings()]).toStrictEqual([[warning], [warning]]);
+        expect([whenBuilt, plaintextWarnings()]).toStrictEqual([[warning], [warning]]);
       },
     );
 
@@ -625,7 +614,7 @@ describe.each(WIRES)('secrets of subscriptions over %s', (_name, wire) => {
         wire.refusals[refusal]();
         const decisions: unknown[] = [];
         let ended = false;
-        const stream = route.request(wire.client({ allowUnsealedSubscriptionSecrets: true }), {
+        const stream = route.request(wire.client({ usePlaintextSubscriptionSecrets: true }), {
           apiKey: SECRET,
         });
         streams.push(
@@ -677,15 +666,15 @@ describe.each(WIRES)('secrets of subscriptions over %s', (_name, wire) => {
       expect([failure, wire.sentSecrets()]).toStrictEqual([NO_KEY_FAILURE, []]);
     });
 
-    it('are sent as given with the option allowUnsealedSubscriptionSecrets, which is warned of', async () => {
-      const service = wire.service({ allowUnsealedSubscriptionSecrets: true });
+    it('are sent as given with the option usePlaintextSubscriptionSecrets, which is warned of', async () => {
+      const service = wire.service({ usePlaintextSubscriptionSecrets: true });
 
       await service.decideOnce(subscription({ apiKey: SECRET }));
       await settle();
 
-      expect([wire.sentSecrets(), unsealedWarnings()]).toStrictEqual([
+      expect([wire.sentSecrets(), plaintextWarnings()]).toStrictEqual([
         [[{ apiKey: SECRET }]],
-        [WARN_UNSEALED_SECRETS_WITH_TLS],
+        [WARN_PLAINTEXT_SECRETS_WITH_TLS],
       ]);
     });
   });
@@ -696,12 +685,18 @@ describe.each(WIRES)('secrets of subscriptions over %s', (_name, wire) => {
   ])('the connection of a %s to the PDP', (_built, build) => {
     const withoutTlsWarnings = (): string[] => warnings().filter((line) => line === wire.withoutTlsWarning);
 
+    it('rejects a sealing key together with plaintext mode at construction', () => {
+      expect(() => build({ ...SEALING, usePlaintextSubscriptionSecrets: true })).toThrow(
+        /secretsSealingKey.*usePlaintextSubscriptionSecrets/,
+      );
+    });
+
     it('without TLS fails the build', () => {
       expect(() => build({ withoutTls: true })).toThrow(wire.withoutTlsError);
     });
 
-    it('without TLS fails the build also if only unsealed secrets are allowed', () => {
-      expect(() => build({ withoutTls: true, allowUnsealedSubscriptionSecrets: true })).toThrow(
+    it('without TLS fails the build even in plaintext mode', () => {
+      expect(() => build({ withoutTls: true, usePlaintextSubscriptionSecrets: true })).toThrow(
         wire.withoutTlsError,
       );
     });

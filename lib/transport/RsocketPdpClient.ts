@@ -141,16 +141,15 @@ export interface RsocketPdpClientOptions {
    * The public X25519 key of the PDP as a JWK with a key id. When set, the
    * secrets of each subscription are sealed to this key before they are sent,
    * so only the PDP can read them. Every value is taken as clear text and
-   * sealed. Without the key a subscription that holds secrets fails the call
-   * and is not sent.
+   * sealed. Without a key or plaintext mode a subscription that holds
+   * secrets fails the call and is not sent.
    */
   readonly secretsSealingKey?: SealingKey;
   /**
-   * Lets secrets leave as given if there is no `secretsSealingKey`. Named
-   * after the setting `allow-unsealed-subscription-secrets` a node needs to
-   * accept them. The client warns once when it is built. Off by default.
+   * Sends every subscription secret unchanged and warns once when the
+   * client is built. Cannot be combined with `secretsSealingKey`. Off by default.
    */
-  readonly allowUnsealedSubscriptionSecrets?: boolean;
+  readonly usePlaintextSubscriptionSecrets?: boolean;
   /**
    * Lets the client be built for a connection without TLS, on which everyone
    * on the network path can read and change subscriptions and decisions. The
@@ -210,13 +209,10 @@ export class RsocketPdpClient implements PdpClient {
     if (!PAYLOAD_FORMATS.includes(this.format)) {
       throw new Error(format(ERROR_RSOCKET_FORMAT_UNKNOWN, this.format));
     }
-    this.sealing = SubscriptionSealing.to(
-      options.secretsSealingKey,
-      options.allowUnsealedSubscriptionSecrets,
-    );
-    const unsealedSecretsWarning = this.sealing.unsealedSecretsWarning(protectedByTls);
-    if (unsealedSecretsWarning !== undefined) {
-      this.logger.warn(unsealedSecretsWarning);
+    this.sealing = SubscriptionSealing.to(options.secretsSealingKey, options.usePlaintextSubscriptionSecrets);
+    const plaintextSecretsWarning = this.sealing.plaintextSecretsWarning(protectedByTls);
+    if (plaintextSecretsWarning !== undefined) {
+      this.logger.warn(plaintextSecretsWarning);
     }
     this.keepAliveInterval = options.keepAliveIntervalMs ?? DEFAULT_KEEPALIVE_INTERVAL_MS;
     this.keepAliveLifetime = options.keepAliveLifetimeMs ?? DEFAULT_KEEPALIVE_LIFETIME_MS;

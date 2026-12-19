@@ -61,7 +61,7 @@ describe('wire formats of the RSocket transport (integration, requires docker + 
     http = new HttpPdpClient({
       baseUrl: node.httpUrl,
       allowInsecureTransport: true,
-      allowUnsealedSubscriptionSecrets: true,
+      usePlaintextSubscriptionSecrets: true,
     });
   }, 180_000);
 
@@ -79,7 +79,7 @@ describe('wire formats of the RSocket transport (integration, requires docker + 
         host: node.rsocketHost,
         port: node.rsocketPort,
         allowInsecureTransport: true,
-        allowUnsealedSubscriptionSecrets: true,
+        usePlaintextSubscriptionSecrets: true,
         format,
       });
     });
@@ -229,7 +229,7 @@ describe('subscription secrets in clear text (integration, requires docker + loc
     for (const level of ['log', 'debug', 'warn', 'error'] as const) {
       jest.spyOn(Logger.prototype, level).mockImplementation(() => undefined);
     }
-    node = await startSaplNode({ allowNoAuth: true, allowUnsealedSubscriptionSecrets: true });
+    node = await startSaplNode({ allowNoAuth: true, usePlaintextSubscriptionSecrets: true });
   }, 180_000);
 
   afterAll(async () => {
@@ -238,13 +238,13 @@ describe('subscription secrets in clear text (integration, requires docker + loc
   }, 60_000);
 
   test.each(FORMATS)(
-    'whenNodeAcceptsClearTextSecretsThenRsocketClientInFormat%sIsAnswered',
+    'whenNodeUsesPlaintextSubscriptionSecretsThenRsocketClientInFormat%sIsAnswered',
     async (format) => {
       const client = new RsocketPdpClient({
         host: node.rsocketHost,
         port: node.rsocketPort,
         allowInsecureTransport: true,
-        allowUnsealedSubscriptionSecrets: true,
+        usePlaintextSubscriptionSecrets: true,
         format,
       });
       try {
@@ -262,11 +262,11 @@ describe('subscription secrets in clear text (integration, requires docker + loc
     },
   );
 
-  test('whenNodeAcceptsClearTextSecretsThenHttpClientIsAnswered', async () => {
+  test('whenNodeUsesPlaintextSubscriptionSecretsThenHttpClientIsAnswered', async () => {
     const client = new HttpPdpClient({
       baseUrl: node.httpUrl,
       allowInsecureTransport: true,
-      allowUnsealedSubscriptionSecrets: true,
+      usePlaintextSubscriptionSecrets: true,
     });
     try {
       const decision = await client.decideOnce({
